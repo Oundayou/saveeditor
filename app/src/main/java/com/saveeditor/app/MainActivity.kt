@@ -11,6 +11,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -35,10 +36,12 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import org.json.JSONArray
+import org.json.JSONException
 import org.json.JSONObject
 
 data class Leaf(val path: List<Any>, val value: Any?)
@@ -92,6 +95,9 @@ fun dump(root: Any?): String = when (root) {
     else -> ""
 }
 
+fun parseRoot(text: String): Any =
+    if (text.startsWith("[")) JSONArray(text) else JSONObject(text)
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -114,6 +120,24 @@ fun EditorScreen() {
     var status by remember { mutableStateOf("Pilih file JSON untuk mulai.") }
     var editing by remember { mutableStateOf<Leaf?>(null) }
     var draft by remember { mutableStateOf("") }
+    var showBackups by remember { mutableStateOf(false) }
+    var backups by remember { mutableStateOf<List<BackupItem>>(emptyList()) }
+
+    val load: (Uri) -> Boolean = { u ->
+        try {
+            val text = String(Backups.readBytes(context, u), Charsets.UTF_8).trim()
+            root = parseRoot(text)
+            uri = u
+            version++
+            true
+        } catch (e: JSONException) {
+            status = "Ini bukan file JSON. File ini mungkin terenkripsi atau memakai format lain."
+            false
+        } catch (e: Exception) {
+            status = "Gagal membuka: " + e.javaClass.simpleName
+            false
+        }
+    }
 
     val picker = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -127,15 +151,8 @@ fun EditorScreen() {
                 )
             } catch (_: Exception) {
             }
-            try {
-                val text = context.contentResolver.openInputStream(data)!!
-                    .bufferedReader().use { it.readText() }.trim()
-                root = if (text.startsWith("[")) JSONArray(text) else JSONObject(text)
-                uri = data
-                version++
+            if (load(data)) {
                 status = "File terbuka. Ketuk sebuah nilai untuk mengubahnya."
-            } catch (e: Exception) {
-                status = "Gagal membuka: " + e.message
             }
         }
     }
@@ -146,58 +163,114 @@ fun EditorScreen() {
         list
     }
 
-    Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
-        Text("Save Editor", style = MaterialTheme.typography.headlineSmall)
-        Spacer(modifier = Modifier.height(8.dp))
-        Text(status)
-        Spacer(modifier = Modifier.height(12.dp))
-        Row {
-            Button(onClick = {
-                val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                    addCategory(Intent.CATEGORY_OPENABLE)
-                    type = "*/*"
-                    addFlags(
-                        Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                            Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
-                            Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
-                    )
-                }
-                picker.launch(intent)
-            }) { Text("Pilih file") }
-            Spacer(modifier = Modifier.width(8.dp))
-            Button(
-                enabled = uri != null,
-                onClick = {
+    if (showBackups) {
+        BackupsScreen(
+            list = backups,
+            onBack = { showBackups = false },
+            onRestore = { item ->
+                val u = uri
+                if (u != null) {
                     try {
-                        val text = dump(root)
-                        context.contentResolver.openOutputStream(uri!!, "wt")!!
-                            .bufferedWriter().use { it.write(text) }
-                        status = "Tersimpan."
+                        Backups.backupBeforeSave(context, u)
+                        Backups.writeBytes(context, u, item.file.readBytes())
+                        if (load(u)) {
+                            status = "Dikembalikan dari: " + item.label
+                        }
                     } catch (e: Exception) {
-                        status = "Gagal menyimpan: " + e.message
+                        status = "Gagal mengembalikan: " + e.javaClass.simpleName
                     }
                 }
-            ) { Text("Simpan") }
-        }
-        Spacer(modifier = Modifier.height(12.dp))
-        LazyColumn(modifier = Modifier.weight(1f)) {
-            items(leaves) { leaf ->
-                Column {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                editing = leaf
-                                draft = leaf.value.toString()
-                            }
-                            .padding(vertical = 14.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(leaf.path.joinToString("."), modifier = Modifier.weight(1f))
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Text(leaf.value.toString())
+                showBackups = false
+            }
+        )
+    } else {
+        Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+            Text("Save Editor", style = MaterialTheme.typography.headlineSmall)
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(status)
+            Spacer(modifier = Modifier.height(12.dp))
+            Row {
+                Button(
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(horizontal = 8.dp),
+                    onClick = {
+                        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                            addCategory(Intent.CATEGORY_OPENABLE)
+                            type = "*/*"
+                            addFlags(
+                                Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                                    Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+                                    Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
+                            )
+                        }
+                        picker.launch(intent)
                     }
-                    HorizontalDivider()
+                ) { Text("Pilih file") }
+                Spacer(modifier = Modifier.width(8.dp))
+                Button(
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(horizontal = 8.dp),
+                    enabled = uri != null,
+                    onClick = {
+                        val u = uri
+                        if (u != null) {
+                            val backedUp = try {
+                                Backups.backupBeforeSave(context, u)
+                                true
+                            } catch (e: Exception) {
+                                false
+                            }
+                            if (!backedUp) {
+                                status = "Cadangan gagal, simpan dibatalkan."
+                            } else {
+                                try {
+                                    Backups.writeBytes(
+                                        context,
+                                        u,
+                                        dump(root).toByteArray(Charsets.UTF_8)
+                                    )
+                                    status = "Tersimpan. Cadangan dibuat."
+                                } catch (e: Exception) {
+                                    status = "Gagal menyimpan: " + e.javaClass.simpleName
+                                }
+                            }
+                        }
+                    }
+                ) { Text("Simpan") }
+                Spacer(modifier = Modifier.width(8.dp))
+                Button(
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(horizontal = 8.dp),
+                    enabled = uri != null,
+                    onClick = {
+                        val u = uri
+                        if (u != null) {
+                            backups = Backups.list(context, u)
+                            showBackups = true
+                        }
+                    }
+                ) { Text("Cadangan") }
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+            LazyColumn(modifier = Modifier.weight(1f)) {
+                items(leaves) { leaf ->
+                    Column {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    editing = leaf
+                                    draft = leaf.value.toString()
+                                }
+                                .padding(vertical = 14.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(leaf.path.joinToString("."), modifier = Modifier.weight(1f))
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Text(leaf.value.toString())
+                        }
+                        HorizontalDivider()
+                    }
                 }
             }
         }
@@ -233,5 +306,42 @@ fun EditorScreen() {
                 TextButton(onClick = { editing = null }) { Text("Batal") }
             }
         )
+    }
+}
+
+@Composable
+fun BackupsScreen(
+    list: List<BackupItem>,
+    onBack: () -> Unit,
+    onRestore: (BackupItem) -> Unit
+) {
+    Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = onBack) { Text("Kembali") }
+            Spacer(modifier = Modifier.width(8.dp))
+            Text("Cadangan", style = MaterialTheme.typography.headlineSmall)
+        }
+        Spacer(modifier = Modifier.height(12.dp))
+        if (list.isEmpty()) {
+            Text("Belum ada cadangan. Cadangan dibuat otomatis setiap kali kamu menekan Simpan.")
+        }
+        LazyColumn {
+            items(list) { item ->
+                Column {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(item.label, style = MaterialTheme.typography.titleMedium)
+                            Text(item.detail, style = MaterialTheme.typography.bodySmall)
+                        }
+                        Button(onClick = { onRestore(item) }) { Text("Kembalikan") }
+                    }
+                    HorizontalDivider()
+                }
+            }
+        }
     }
 }
