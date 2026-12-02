@@ -6,6 +6,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: write
+  actions: write
 jobs:
   unzip:
     runs-on: ubuntu-latest
@@ -20,3 +21,7 @@ jobs:
           git add -A
           git commit -m "Unpack project.zip"
           git push
+      - name: Start build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run build.yml
