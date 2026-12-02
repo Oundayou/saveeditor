@@ -12,14 +12,17 @@
   - Manifest: rotasi layar tidak lagi menghapus isian yang belum disimpan.
   - Tes JVM (`app/src/test`): JSON/path, parser profil, logika mode mudah, format ukuran.
 
-- **T5** Tiga jalur akses + deteksi (dibangun, BELUM pernah di-compile: sesi ini tanpa Android SDK; menunggu build hijau dan tes di HP).
+- **T5** Tiga jalur akses + deteksi. LOLOS di HP: Shizuku (shell, Android 36) membaca Android/data; root di vphonegaga (Android 29) membaca /data/data. Simpan lewat jalur ini belum dites.
   - `Access.kt` (antarmuka `RemoteFs`/`SaveTarget`, `PathPolicy`), `UriTarget.kt` (picker biasa), `RootFs.kt` (`su -c`),
     `FileService.kt` + `aidl/IFileService.aidl` (proses Shizuku), `ShizukuLink.kt` (status, izin, sambung), `FileInfo.kt` (peninjau),
     `AccessScreens.kt` (layar Jalur akses + penjelajah folder).
   - Backup/Session kini bekerja lewat `SaveTarget`; kunci cadangan picker tidak berubah, jadi cadangan lama tetap ada.
   - Tulis lewat Shizuku/root: salinan sementara > verifikasi isi > timpa file asli. Root juga mengembalikan pemilik, izin, dan `restorecon`.
   - Tes JVM baru: `PathPolicyTest`, `FileInfoTest`.
-  - Belum ada: scan game terpasang (T6), codec decrypt (T4).
+  - Belum ada: codec decrypt (T4).
+- **T6 (sebagian)** Pemindai save: tombol "Cari save game" di kartu Shizuku/Root. Menyisir aplikasi terpasang (non-sistem, game dulu),
+  menampilkan file yang namanya mirip save. `SaveScanner.kt` (+ `SaveScannerTest`), `InstalledApps.kt`, `ScanScreen.kt`.
+  Perlu izin QUERY_ALL_PACKAGES di manifest. Belum ada: daftar game otomatis dari profil (butuh field paket di profil), tes di HP.
 
 ## Berikutnya
 - Build hijau (T2 + T5, termasuk step Unit tests). Kalau merah: kirim screenshot bagian bawah step build.
@@ -33,6 +36,12 @@
 4. Ubah gold, buka hero 3, Simpan perubahan: cek di Cadangan ada entri baru, file hasil terbaca lagi.
 5. Pilih file lama (tanpa heroes): form gold/gems tampil, hero "Tidak ada di file".
 6. Pilih file JSON sembarang di game "Game Contoh": ditolak ("tidak cocok dengan profil").
+
+## Tes di HP untuk pemindai
+1. Jalur akses > kartu Shizuku (atau Root) > "Cari save game".
+2. Daftar muncul bertahap. Catat game mana yang punya file mirip save, dan apakah hasilnya masuk akal.
+3. Ketuk satu file: terbuka folder-nya di penjelajah. Ketuk file untuk meninjau jenisnya.
+4. Lewat root, pemindaian bisa lama kalau aplikasinya banyak (tiap folder = satu panggilan su). Catat berapa lama.
 
 ## Tes di HP untuk T5
 1. Beranda > "Buka jalur akses". Shizuku harus tampil "Siap (berjalan sebagai shell/root)". Kalau "belum jalan", mulai Shizuku dulu, tekan Segarkan.

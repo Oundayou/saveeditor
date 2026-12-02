@@ -50,7 +50,8 @@ fun AccessScreen(
     onPickNormal: () -> Unit,
     onRequestShizuku: () -> Unit,
     onProbeRoot: () -> Unit,
-    onBrowse: (Route, String) -> Unit
+    onBrowse: (Route, String) -> Unit,
+    onScan: (Route) -> Unit
 ) {
     Column(
         modifier = Modifier.fillMaxSize().padding(16.dp).verticalScroll(rememberScrollState())
@@ -110,6 +111,10 @@ fun AccessScreen(
                     Spacer(modifier = Modifier.width(8.dp))
                     OutlinedButton(onClick = onRefresh) { Text("Segarkan") }
                 }
+                if (shizukuReady) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedButton(onClick = { onScan(Route.SHIZUKU) }) { Text("Cari save game") }
+                }
             }
         }
         Spacer(modifier = Modifier.height(12.dp))
@@ -136,6 +141,10 @@ fun AccessScreen(
                     ) { Text("Buka /data/data") }
                     Spacer(modifier = Modifier.width(8.dp))
                     OutlinedButton(onClick = onProbeRoot) { Text("Tes root") }
+                }
+                if (root == RootState.READY) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedButton(onClick = { onScan(Route.ROOT) }) { Text("Cari save game") }
                 }
             }
         }

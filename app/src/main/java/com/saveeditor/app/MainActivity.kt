@@ -47,7 +47,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-enum class Screen { HOME, GAMES, EASY, FULL, BACKUPS, ACCESS, BROWSER }
+enum class Screen { HOME, GAMES, EASY, FULL, BACKUPS, ACCESS, BROWSER, SCAN }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -80,6 +80,7 @@ fun AppRoot() {
     var tick by remember { mutableIntStateOf(0) }
     var rootState by remember { mutableStateOf(RootState.UNKNOWN) }
     var browseRoute by remember { mutableStateOf(Route.SHIZUKU) }
+    var scanRoute by remember { mutableStateOf(Route.SHIZUKU) }
     var browseStart by remember { mutableStateOf(PathPolicy.ANDROID_DATA) }
     val sdk = Build.VERSION.SDK_INT
 
@@ -152,6 +153,7 @@ fun AppRoot() {
             Screen.EASY -> Screen.GAMES
             Screen.BACKUPS -> backupsReturn
             Screen.BROWSER -> Screen.ACCESS
+            Screen.SCAN -> Screen.ACCESS
             else -> Screen.HOME
         }
     }
@@ -206,6 +208,10 @@ fun AppRoot() {
                         rootState = withContext(Dispatchers.IO) { RootFs.probe() }
                     }
                 },
+                onScan = { route ->
+                    scanRoute = route
+                    screen = Screen.SCAN
+                },
                 onBrowse = { route, start ->
                     browseRoute = route
                     browseStart = start
@@ -213,6 +219,26 @@ fun AppRoot() {
                     screen = Screen.BROWSER
                 }
             )
+        }
+        Screen.SCAN -> {
+            val fs: RemoteFs? = if (scanRoute == Route.ROOT) rootFs else ShizukuLink.fs()
+            if (fs == null) {
+                LaunchedEffect(Unit) { screen = Screen.ACCESS }
+            } else {
+                val apps = remember { installedApps(context) }
+                ScanScreen(
+                    route = scanRoute,
+                    fs = fs,
+                    apps = apps,
+                    onBack = { screen = Screen.ACCESS },
+                    onOpenFolder = { folder ->
+                        browseRoute = scanRoute
+                        browseStart = folder
+                        session.status = "Pilih file. Ketuk untuk meninjau isinya."
+                        screen = Screen.BROWSER
+                    }
+                )
+            }
         }
         Screen.BROWSER -> {
             val fs: RemoteFs? = if (browseRoute == Route.ROOT) rootFs else ShizukuLink.fs()
