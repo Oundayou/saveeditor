@@ -1,0 +1,22 @@
+name: Unzip project
+on:
+  push:
+    paths:
+      - 'project.zip'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  unzip:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract
+        run: |
+          unzip -o project.zip -x ".github/*"
+          git rm -q project.zip
+          git config user.name "unzip-bot"
+          git config user.email "unzip-bot@users.noreply.github.com"
+          git add -A
+          git commit -m "Unpack project.zip"
+          git push
