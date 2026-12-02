@@ -1,8 +1,6 @@
 package com.saveeditor.app
 
 import android.content.Context
-import android.net.Uri
-import android.provider.OpenableColumns
 import java.io.File
 import java.security.MessageDigest
 import java.text.SimpleDateFormat
@@ -17,41 +15,19 @@ data class BackupItem(val file: File, val label: String, val isOriginal: Boolean
 object Backups {
     private const val KEEP = 20
 
-    private fun dirFor(context: Context, uri: Uri): File {
-        val digest = MessageDigest.getInstance("SHA-256").digest(uri.toString().toByteArray())
+    private fun dirFor(context: Context, target: SaveTarget): File {
+        val digest = MessageDigest.getInstance("SHA-256").digest(target.key.toByteArray())
         val id = digest.take(8).joinToString("") { "%02x".format(it) }
         val dir = File(context.filesDir, "backups/" + id)
         dir.mkdirs()
         return dir
     }
 
-    fun displayName(context: Context, uri: Uri): String {
-        try {
-            context.contentResolver
-                .query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
-                ?.use { c ->
-                    if (c.moveToFirst()) {
-                        return c.getString(0) ?: "file"
-                    }
-                }
-        } catch (_: Exception) {
-        }
-        return "file"
-    }
-
-    fun readBytes(context: Context, uri: Uri): ByteArray {
-        return context.contentResolver.openInputStream(uri)!!.use { it.readBytes() }
-    }
-
-    fun writeBytes(context: Context, uri: Uri, bytes: ByteArray) {
-        context.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(bytes) }
-    }
-
     // Dipanggil sebelum menyimpan. Melempar exception kalau gagal,
     // supaya pemanggil membatalkan penyimpanan.
-    fun backupBeforeSave(context: Context, uri: Uri) {
-        val dir = dirFor(context, uri)
-        val current = readBytes(context, uri)
+    fun backupBeforeSave(context: Context, target: SaveTarget) {
+        val dir = dirFor(context, target)
+        val current = target.read()
 
         val original = File(dir, "original.bak")
         if (!original.exists()) {
@@ -60,7 +36,7 @@ object Backups {
 
         val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
         File(dir, stamp + ".bak").writeBytes(current)
-        File(dir, "name.txt").writeText(displayName(context, uri))
+        File(dir, "name.txt").writeText(target.name)
 
         dir.listFiles()
             ?.filter { it.name.endsWith(".bak") && it.name != "original.bak" }
@@ -69,8 +45,8 @@ object Backups {
             ?.forEach { it.delete() }
     }
 
-    fun list(context: Context, uri: Uri): List<BackupItem> {
-        val dir = dirFor(context, uri)
+    fun list(context: Context, target: SaveTarget): List<BackupItem> {
+        val dir = dirFor(context, target)
         val all = dir.listFiles()?.filter { it.name.endsWith(".bak") } ?: return emptyList()
         val result = mutableListOf<BackupItem>()
 

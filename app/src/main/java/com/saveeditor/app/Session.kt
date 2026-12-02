@@ -11,7 +11,7 @@ import org.json.JSONException
 // Menyimpan file save yang sedang terbuka. Dipakai bersama oleh mode mudah dan mode lengkap,
 // jadi alur backup-sebelum-simpan hanya ada di satu tempat.
 class SaveSession(private val context: Context) {
-    var uri by mutableStateOf<Uri?>(null)
+    var target by mutableStateOf<SaveTarget?>(null)
         private set
     var root by mutableStateOf<Any?>(null)
         private set
@@ -25,31 +25,33 @@ class SaveSession(private val context: Context) {
     }
 
     fun clear() {
-        uri = null
+        target = null
         root = null
         version++
     }
 
-    fun open(u: Uri): Boolean {
+    fun open(u: Uri): Boolean = open(UriTarget(context, u))
+
+    fun open(t: SaveTarget): Boolean {
         return try {
-            val text = String(Backups.readBytes(context, u), Charsets.UTF_8).trim()
+            val text = String(t.read(), Charsets.UTF_8).trim()
             root = parseRoot(text)
-            uri = u
+            target = t
             version++
             true
         } catch (e: JSONException) {
             status = "Ini bukan file JSON. File ini mungkin terenkripsi atau memakai format lain."
             false
         } catch (e: Exception) {
-            status = "Gagal membuka: " + e.javaClass.simpleName
+            status = "Gagal membuka: " + (e.message ?: e.javaClass.simpleName)
             false
         }
     }
 
     fun save(): Boolean {
-        val u = uri ?: return false
+        val t = target ?: return false
         val backedUp = try {
-            Backups.backupBeforeSave(context, u)
+            Backups.backupBeforeSave(context, t)
             true
         } catch (e: Exception) {
             false
@@ -59,26 +61,26 @@ class SaveSession(private val context: Context) {
             return false
         }
         return try {
-            Backups.writeBytes(context, u, dump(root).toByteArray(Charsets.UTF_8))
+            t.write(dump(root).toByteArray(Charsets.UTF_8))
             status = "Tersimpan. Cadangan dibuat."
             true
         } catch (e: Exception) {
-            status = "Gagal menyimpan: " + e.javaClass.simpleName
+            status = "Gagal menyimpan: " + (e.message ?: e.javaClass.simpleName)
             false
         }
     }
 
     fun backups(): List<BackupItem> {
-        val u = uri ?: return emptyList()
-        return Backups.list(context, u)
+        val t = target ?: return emptyList()
+        return Backups.list(context, t)
     }
 
     fun restore(item: BackupItem): Boolean {
-        val u = uri ?: return false
+        val t = target ?: return false
         return try {
-            Backups.backupBeforeSave(context, u)
-            Backups.writeBytes(context, u, item.file.readBytes())
-            if (open(u)) {
+            Backups.backupBeforeSave(context, t)
+            t.write(item.file.readBytes())
+            if (open(t)) {
                 status = "Dikembalikan dari: " + item.label
                 true
             } else {

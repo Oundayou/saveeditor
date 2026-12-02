@@ -12,9 +12,19 @@
   - Manifest: rotasi layar tidak lagi menghapus isian yang belum disimpan.
   - Tes JVM (`app/src/test`): JSON/path, parser profil, logika mode mudah, format ukuran.
 
+- **T5** Tiga jalur akses + deteksi (dibangun, BELUM pernah di-compile: sesi ini tanpa Android SDK; menunggu build hijau dan tes di HP).
+  - `Access.kt` (antarmuka `RemoteFs`/`SaveTarget`, `PathPolicy`), `UriTarget.kt` (picker biasa), `RootFs.kt` (`su -c`),
+    `FileService.kt` + `aidl/IFileService.aidl` (proses Shizuku), `ShizukuLink.kt` (status, izin, sambung), `FileInfo.kt` (peninjau),
+    `AccessScreens.kt` (layar Jalur akses + penjelajah folder).
+  - Backup/Session kini bekerja lewat `SaveTarget`; kunci cadangan picker tidak berubah, jadi cadangan lama tetap ada.
+  - Tulis lewat Shizuku/root: salinan sementara > verifikasi isi > timpa file asli. Root juga mengembalikan pemilik, izin, dan `restorecon`.
+  - Tes JVM baru: `PathPolicyTest`, `FileInfoTest`.
+  - Belum ada: scan game terpasang (T6), codec decrypt (T4).
+
 ## Berikutnya
-- Build T2 hijau (termasuk step Unit tests), lalu tes di HP (lihat daftar di bawah).
-- Sesudah itu T3: aturan sinkron cloud (save ID naik otomatis) + peringatan akun.
+- Build hijau (T2 + T5, termasuk step Unit tests). Kalau merah: kirim screenshot bagian bawah step build.
+- Tes T2 dan T5 di HP (daftar di bawah).
+- Sesudah itu T3 (sinkron cloud) atau T6 (scan game + vphonegaga).
 
 ## Tes di HP untuk T2
 1. Ganti file uji dengan `sample/contoh.json` yang baru (ada `heroes`).
@@ -24,7 +34,20 @@
 5. Pilih file lama (tanpa heroes): form gold/gems tampil, hero "Tidak ada di file".
 6. Pilih file JSON sembarang di game "Game Contoh": ditolak ("tidak cocok dengan profil").
 
+## Tes di HP untuk T5
+1. Beranda > "Buka jalur akses". Shizuku harus tampil "Siap (berjalan sebagai shell/root)". Kalau "belum jalan", mulai Shizuku dulu, tekan Segarkan.
+2. Kalau "Beri izin" muncul: tekan, izinkan di dialog Shizuku.
+3. "Buka Android/data": daftar folder paket game muncul (target: terbaca tanpa root). Masuk ke folder game yang terpasang, cari file save.
+4. Ketuk file save: jendela peninjau menampilkan ukuran, jenis (JSON/XML/SQLite/terenkripsi), dan awal isinya. Catat jenisnya.
+5. File JSON: "Edit sebagai JSON", ubah satu nilai, Simpan, cek Cadangan, lalu buka game dan lihat game menerima.
+6. "Tes root": di HP biasa dengan root dan di vphonegaga. Catat teks statusnya apa adanya (Siap / ditolak / su tidak ditemukan).
+7. Kalau root Siap: "Buka /data/data", masuk ke folder game, tinjau filenya.
+8. Ketik path `/data/data` saat jalur Shizuku: harus muncul peringatan "butuh jalur Root".
+
 ## Masalah terbuka
+- T5 belum di-compile. Titik paling berisiko: API Shizuku (`bindUserService`, listener), AIDL dengan nomor transaksi eksplisit, dan `su` di vphonegaga.
+- Simpan lewat Shizuku/root berjalan di thread utama (file kecil). Pindahkan ke latar belakang kalau terasa lambat.
+- Format save Stardew Valley adalah XML tanpa ekstensi, bukan JSON. Peninjau bisa melihatnya, tapi editornya baru JSON (butuh profil + codec XML di tahap berikutnya).
 - saveId pernah terlihat 17 > 19 di tes T1. Tidak ada kode yang mengubah saveId (dibuktikan tes
   `editingGoldDoesNotChangeSaveId`). Kemungkinan terbesar nilainya diketik manual. Perlu konfirmasi.
 - Jalur root di vphonegaga belum terbukti (T5/T6).

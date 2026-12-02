@@ -2,6 +2,7 @@ package com.saveeditor.app
 
 import android.app.Activity
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -31,16 +32,22 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
-enum class Screen { HOME, GAMES, EASY, FULL, BACKUPS }
+enum class Screen { HOME, GAMES, EASY, FULL, BACKUPS, ACCESS, BROWSER }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -66,6 +73,27 @@ fun AppRoot() {
     var activeProfile by remember { mutableStateOf<GameProfile?>(null) }
     var pendingProfile by remember { mutableStateOf<GameProfile?>(null) }
     var backups by remember { mutableStateOf<List<BackupItem>>(emptyList()) }
+
+    // Jalur akses (T5)
+    val scope = rememberCoroutineScope()
+    val rootFs = remember { RootFs() }
+    var tick by remember { mutableIntStateOf(0) }
+    var rootState by remember { mutableStateOf(RootState.UNKNOWN) }
+    var browseRoute by remember { mutableStateOf(Route.SHIZUKU) }
+    var browseStart by remember { mutableStateOf(PathPolicy.ANDROID_DATA) }
+    val sdk = Build.VERSION.SDK_INT
+
+    LaunchedEffect(screen) {
+        if (screen == Screen.ACCESS) {
+            ShizukuLink.listen { tick++ }
+            if (rootState == RootState.UNKNOWN) {
+                rootState = withContext(Dispatchers.IO) { RootFs.probe() }
+            }
+        }
+    }
+    LaunchedEffect(screen, tick) {
+        if (screen == Screen.ACCESS) ShizukuLink.bind(context)
+    }
 
     val picker = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -123,6 +151,7 @@ fun AppRoot() {
         screen = when (screen) {
             Screen.EASY -> Screen.GAMES
             Screen.BACKUPS -> backupsReturn
+            Screen.BROWSER -> Screen.ACCESS
             else -> Screen.HOME
         }
     }
@@ -132,7 +161,8 @@ fun AppRoot() {
             status = session.status,
             catalog = catalog,
             onGames = { screen = Screen.GAMES },
-            onPickOwnFile = { launchPicker(null) }
+            onPickOwnFile = { launchPicker(null) },
+            onAccess = { screen = Screen.ACCESS }
         )
         Screen.GAMES -> GamesScreen(
             status = session.status,
@@ -157,6 +187,62 @@ fun AppRoot() {
             onBackups = { openBackups(Screen.FULL) },
             onBack = { screen = Screen.HOME }
         )
+        Screen.ACCESS -> {
+            val shizuku = remember(tick, screen) { ShizukuLink.state() }
+            val shizukuFs = remember(tick, screen) { ShizukuLink.fs() }
+            AccessScreen(
+                sdk = sdk,
+                shizuku = shizuku,
+                shizukuIdentity = remember(tick, screen) { ShizukuLink.identity() },
+                shizukuReady = shizukuFs != null,
+                root = rootState,
+                onBack = { screen = Screen.HOME },
+                onRefresh = { tick++ },
+                onPickNormal = { launchPicker(null) },
+                onRequestShizuku = { ShizukuLink.requestPermission() },
+                onProbeRoot = {
+                    scope.launch {
+                        rootState = RootState.UNKNOWN
+                        rootState = withContext(Dispatchers.IO) { RootFs.probe() }
+                    }
+                },
+                onBrowse = { route, start ->
+                    browseRoute = route
+                    browseStart = start
+                    session.status = "Pilih file. Ketuk untuk meninjau isinya."
+                    screen = Screen.BROWSER
+                }
+            )
+        }
+        Screen.BROWSER -> {
+            val fs: RemoteFs? = if (browseRoute == Route.ROOT) rootFs else ShizukuLink.fs()
+            if (fs == null) {
+                // Layanan Shizuku terputus saat di penjelajah.
+                LaunchedEffect(Unit) { screen = Screen.ACCESS }
+            } else {
+                BrowserScreen(
+                    route = browseRoute,
+                    fs = fs,
+                    startPath = browseStart,
+                    sdk = sdk,
+                    status = session.status,
+                    onOpen = { path ->
+                        scope.launch {
+                            session.status = "Membuka..."
+                            val ok = withContext(Dispatchers.IO) {
+                                session.open(RemoteTarget(browseRoute, fs, path))
+                            }
+                            if (ok) {
+                                session.status = "File terbuka lewat " + browseRoute.label +
+                                    ". Tutup gamenya dulu sebelum menyimpan."
+                                screen = Screen.FULL
+                            }
+                        }
+                    },
+                    onBack = { screen = Screen.ACCESS }
+                )
+            }
+        }
         Screen.BACKUPS -> BackupsScreen(
             list = backups,
             onBack = { screen = backupsReturn },
@@ -204,14 +290,14 @@ fun FullScreen(
             Button(
                 modifier = Modifier.weight(1f),
                 contentPadding = PaddingValues(horizontal = 8.dp),
-                enabled = session.uri != null,
+                enabled = session.target != null,
                 onClick = { session.save() }
             ) { Text("Simpan") }
             Spacer(modifier = Modifier.width(8.dp))
             Button(
                 modifier = Modifier.weight(1f),
                 contentPadding = PaddingValues(horizontal = 8.dp),
-                enabled = session.uri != null,
+                enabled = session.target != null,
                 onClick = onBackups
             ) { Text("Cadangan") }
         }

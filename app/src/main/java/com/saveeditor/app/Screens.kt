@@ -39,7 +39,8 @@ fun HomeScreen(
     status: String,
     catalog: Catalog,
     onGames: () -> Unit,
-    onPickOwnFile: () -> Unit
+    onPickOwnFile: () -> Unit,
+    onAccess: () -> Unit
 ) {
     Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
         Text("Save Editor", style = MaterialTheme.typography.headlineSmall)
@@ -75,6 +76,22 @@ fun HomeScreen(
                 Spacer(modifier = Modifier.height(12.dp))
                 OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = onPickOwnFile) {
                     Text("Pilih file")
+                }
+            }
+        }
+        Spacer(modifier = Modifier.height(12.dp))
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Text("Jalur akses & folder", style = MaterialTheme.typography.titleMedium)
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    "Buka folder Android/data lewat Shizuku, atau /data/data lewat root, " +
+                        "lalu tinjau file save game.",
+                    style = MaterialTheme.typography.bodySmall
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = onAccess) {
+                    Text("Buka jalur akses")
                 }
             }
         }
