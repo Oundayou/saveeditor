@@ -46,4 +46,8 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.9.0")
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.material3:material3")
+
+    testImplementation("junit:junit:4.13.2")
+    // org.json bawaan Android hanya stub di tes JVM, jadi dipakai versi asli.
+    testImplementation("org.json:json:20240303")
 }

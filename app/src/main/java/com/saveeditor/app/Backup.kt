@@ -11,7 +11,7 @@ import java.util.Locale
 
 data class BackupItem(val file: File, val label: String, val isOriginal: Boolean) {
     val detail: String
-        get() = (file.length() / 1024).toString() + " KB"
+        get() = formatSize(file.length())
 }
 
 object Backups {

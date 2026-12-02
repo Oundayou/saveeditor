@@ -4,5 +4,14 @@
     "gold": 1500,
     "gems": 40
   },
+  "stats": {
+    "totalEarned": 1500
+  },
+  "heroes": [
+    { "name": "Hero 1", "unlocked": true },
+    { "name": "Hero 2", "unlocked": true },
+    { "name": "Hero 3", "unlocked": false },
+    { "name": "Hero 4", "unlocked": false }
+  ],
   "saveId": 17
 }

@@ -1,0 +1,25 @@
+{
+  "formatVersion": 1,
+  "profileVersion": 1,
+  "id": "contoh",
+  "name": "Game Contoh (JSON buatan)",
+  "gameVersion": "1.0",
+  "tested": true,
+  "accountLinked": false,
+  "fileName": "contoh.json",
+  "fields": [
+    { "label": "Gold", "path": "player.gold", "type": "int", "min": 0, "max": 999999999 },
+    { "label": "Gems", "path": "player.gems", "type": "int", "min": 0, "max": 999999 }
+  ],
+  "groups": [
+    {
+      "label": "Hero",
+      "items": [
+        { "label": "Hero 1", "path": "heroes.0.unlocked" },
+        { "label": "Hero 2", "path": "heroes.1.unlocked" },
+        { "label": "Hero 3", "path": "heroes.2.unlocked" },
+        { "label": "Hero 4", "path": "heroes.3.unlocked" }
+      ]
+    }
+  ]
+}
