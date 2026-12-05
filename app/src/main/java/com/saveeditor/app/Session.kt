@@ -54,14 +54,16 @@ class SaveSession(private val context: Context) {
         }
     }
 
-    // saveIdPath dari profil. Null berarti mode lengkap: pakai "saveId" tingkat
-    // atas kalau ada. Nomor hanya naik kalau isi save benar-benar berubah.
-    fun save(saveIdPath: String? = null): Boolean {
+    // saveIdPath dari profil. Mode lengkap memakai autoDetectSaveId=true untuk
+    // memakai "saveId" tingkat atas kalau ada. Nomor hanya naik kalau isi save
+    // benar-benar berubah.
+    fun save(saveIdPath: String? = null, autoDetectSaveId: Boolean = false): Boolean {
         val t = target ?: return false
         val before = dump(root)
         val changed = before != savedSnapshot
         val declared = saveIdPath != null
-        val idPath = saveIdPath ?: CloudSync.DEFAULT_SAVE_ID_PATH
+        val idPath = saveIdPath
+            ?: if (autoDetectSaveId) CloudSync.DEFAULT_SAVE_ID_PATH else null
 
         val backedUp = try {
             Backups.backupBeforeSave(context, t)
@@ -76,7 +78,7 @@ class SaveSession(private val context: Context) {
 
         var bump: CloudSync.Bump? = null
         var note = ""
-        if (changed) {
+        if (changed && idPath != null) {
             when (val r = CloudSync.bump(root, idPath)) {
                 is CloudSync.Bump.Ok -> {
                     bump = r

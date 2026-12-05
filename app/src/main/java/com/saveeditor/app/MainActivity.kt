@@ -322,7 +322,7 @@ fun FullScreen(
                 modifier = Modifier.weight(1f),
                 contentPadding = PaddingValues(horizontal = 8.dp),
                 enabled = session.target != null,
-                onClick = { session.save() }
+                onClick = { session.save(autoDetectSaveId = true) }
             ) { Text("Simpan") }
             Spacer(modifier = Modifier.width(8.dp))
             Button(
