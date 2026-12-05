@@ -9,7 +9,8 @@ import java.io.IOException
 // Nomor versi format profil. Dikunci di T2 karena profil akan dibagikan di T8.
 // Perubahan format harus menaikkan angka ini dan tetap bisa membaca versi lama.
 // v2 (T3): menambah `saveIdPath` untuk aturan sinkron cloud. Profil v1 tetap dibaca.
-const val PROFILE_FORMAT_VERSION = 2
+// v3 (T3): menambah `codec` + `sqlite` untuk save berbentuk SQLite berisi JSON.
+const val PROFILE_FORMAT_VERSION = 3
 
 enum class FieldType {
     INT, LONG, DOUBLE, STRING, BOOL;
@@ -38,6 +39,28 @@ data class UnlockItem(val label: String, val path: String)
 
 data class UnlockGroup(val label: String, val items: List<UnlockItem>)
 
+enum class SaveCodec {
+    JSON, SQLITE_JSON;
+
+    companion object {
+        fun from(text: String): SaveCodec? = when (text.lowercase()) {
+            "json" -> JSON
+            "sqlite-json" -> SQLITE_JSON
+            else -> null
+        }
+    }
+}
+
+// Save berbentuk database SQLite dengan satu baris berisi JSON.
+// Nama tabel/kolom divalidasi sebagai pengenal biasa supaya tidak bisa dipakai
+// menyisipkan SQL dari profil yang diunduh (T8).
+data class SqliteSpec(
+    val table: String,
+    val keyColumn: String,
+    val valueColumn: String,
+    val keyLike: String
+)
+
 data class GameProfile(
     val formatVersion: Int,
     val profileVersion: Int,
@@ -48,6 +71,9 @@ data class GameProfile(
     val accountLinked: Boolean,
     // Path field nomor urut save. Null berarti aturan cloud tidak dipakai.
     val saveIdPath: String?,
+    // JSON = file teks biasa. SQLITE_JSON = database SQLite berisi JSON.
+    val codec: SaveCodec,
+    val sqlite: SqliteSpec?,
     val fileName: String,
     val fields: List<FieldSpec>,
     val groups: List<UnlockGroup>
@@ -62,6 +88,7 @@ private class ProfileException(message: String) : Exception(message)
 
 object ProfileParser {
     private val ID_REGEX = Regex("^[a-z0-9._-]+$")
+    private val SQL_IDENT = Regex("^[A-Za-z_][A-Za-z0-9_]*$")
 
     fun parse(text: String, source: String): ProfileResult {
         return try {
@@ -77,6 +104,28 @@ object ProfileParser {
         if (path.isEmpty() || path.split(".").any { it.isEmpty() }) {
             throw ProfileException("Path tidak valid di " + where + ": '" + path + "'.")
         }
+    }
+
+    private fun sqlIdent(o: JSONObject, key: String, fallback: String): String {
+        val v = o.optString(key, fallback).trim().ifEmpty { fallback }
+        if (!SQL_IDENT.matches(v)) {
+            throw ProfileException("sqlite." + key + " tidak valid: '" + v + "'.")
+        }
+        return v
+    }
+
+    private fun parseSqlite(o: JSONObject?): SqliteSpec {
+        if (o == null) {
+            throw ProfileException("codec sqlite-json butuh objek \"sqlite\".")
+        }
+        val keyLike = o.optString("keyLike", "%userdata").trim()
+        if (keyLike.isEmpty()) throw ProfileException("sqlite.keyLike kosong.")
+        return SqliteSpec(
+            table = sqlIdent(o, "table", "data"),
+            keyColumn = sqlIdent(o, "keyColumn", "key"),
+            valueColumn = sqlIdent(o, "valueColumn", "value"),
+            keyLike = keyLike
+        )
     }
 
     private fun build(o: JSONObject): GameProfile {
@@ -160,6 +209,11 @@ object ProfileParser {
             checkPath(saveIdPath, "saveIdPath")
         }
 
+        val codecText = o.optString("codec", "json").trim().ifEmpty { "json" }
+        val codec = SaveCodec.from(codecText)
+            ?: throw ProfileException("codec tidak dikenal: '" + codecText + "'.")
+        val sqlite = if (codec == SaveCodec.SQLITE_JSON) parseSqlite(o.optJSONObject("sqlite")) else null
+
         return GameProfile(
             formatVersion = formatVersion,
             profileVersion = o.optInt("profileVersion", 1),
@@ -169,6 +223,8 @@ object ProfileParser {
             tested = o.optBoolean("tested", false),
             accountLinked = o.optBoolean("accountLinked", false),
             saveIdPath = saveIdPath,
+            codec = codec,
+            sqlite = sqlite,
             fileName = o.optString("fileName", ""),
             fields = fields,
             groups = groups

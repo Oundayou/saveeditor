@@ -135,6 +135,7 @@ fun GamesScreen(
                         val tags = mutableListOf("Didukung")
                         if (profile.accountLinked) tags.add("Butuh login")
                         if (profile.saveIdPath != null) tags.add("Save ID otomatis")
+                        if (profile.codec == SaveCodec.SQLITE_JSON) tags.add("SQLite + JSON")
                         tags.add(if (profile.tested) "Sudah dites" else "Belum dites")
                         if (profile.gameVersion.isNotEmpty()) tags.add("v" + profile.gameVersion)
                         Text(tags.joinToString(" · "), style = MaterialTheme.typography.bodySmall)

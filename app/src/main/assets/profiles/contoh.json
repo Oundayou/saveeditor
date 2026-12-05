@@ -1,5 +1,5 @@
 {
-  "formatVersion": 2,
+  "formatVersion": 3,
   "profileVersion": 1,
   "id": "contoh",
   "name": "Game Contoh (JSON buatan)",
@@ -7,6 +7,7 @@
   "tested": true,
   "accountLinked": false,
   "saveIdPath": "saveId",
+  "codec": "json",
   "fileName": "contoh.json",
   "fields": [
     { "label": "Gold", "path": "player.gold", "type": "int", "min": 0, "max": 999999999 },

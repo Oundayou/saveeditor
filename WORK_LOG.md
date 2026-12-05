@@ -28,16 +28,25 @@
   - `CloudSync.kt`: save ID naik +1 hanya kalau isi save berubah. Tidak pernah membuat field baru,
     tipe `int`/`long` dipertahankan, dan angka di batas maksimum tidak dibalik.
   - Profil **v2**: kunci `saveIdPath` (opsional). Profil v1 tetap dibaca. `docs/PROFIL.md` diperbarui.
+  - Profil **v3**: `codec` + `sqlite` untuk save berbentuk SQLite berisi JSON.
+  - `SqliteJson.kt`: baca/tulis satu baris JSON di database lewat salinan cache, lalu `PRAGMA integrity_check`.
+  - File SQLite yang dibuka lewat penjelajah root/Shizuku dikenali dari header
+    `SQLite format 3` dan dicocokkan ke spesifikasi `sqlite` profil yang ada.
   - Mode mudah memakai `saveIdPath` profil; mode lengkap memakai `saveId` tingkat atas kalau ada.
   - Simpan dibatalkan kalau `saveIdPath` dideklarasikan tetapi nilainya bukan bilangan bulat atau overflow.
   - Game `accountLinked` kini meminta konfirmasi "Tetap simpan" sebelum menulis. Cadangan tetap dibuat lebih dulu.
   - Tes JVM baru: `CloudSyncTest` (naik, tipe, path bersarang, field hilang, tipe salah, overflow, revert)
-    dan tes parser profil v1/v2.
+    dan tes parser profil v1/v2/v3 (termasuk validasi nama tabel SQL).
+  - Save Dragon Fever TD diperiksa: `jsb.sqlite`, tabel `data`, baris berakhiran `userdata`,
+    JSON tingkat atas berisi `saveId` (122), Diamond id 1 (530), Gold id 2 (2215).
+    Profil `dragonfevertd.json` ditambahkan (belum ditandai tested).
 
 ## Berikutnya
 - Build hijau untuk T3 (termasuk step Unit tests), lalu tes di HP.
-- T3 belum bisa diuji penuh tanpa save Dragon Fever TD: lokasi file, format, dan nama field save ID
-  belum diketahui. Kirim file save asli (atau path-nya) supaya profil DFTD bisa dibuat.
+- Salinan uji DFTD sudah dibuat: `Download/Apk Save Editor/DFTD_edit/jsb.sqlite`
+  (saveId 122 → 123, Diamond 530 → 1530, Gold 2215 → 12215). File asli tidak disentuh.
+- Tes DFTD: tutup game, cadangkan `jsb.sqlite` asli, pasang salinan uji, buka game.
+  Kalau cloud menang, catat save ID cloud yang dipakai.
 - Sesudah T3 dites: T6 (scan game + vphonegaga) atau T4 (codec decrypt).
 
 ## Tes di HP untuk T2
@@ -49,13 +58,19 @@
 6. Pilih file JSON sembarang di game "Game Contoh": ditolak ("tidak cocok dengan profil").
 
 ## Tes di HP untuk T3
-1. Pakai profil contoh (formatVersion 2, `saveIdPath: saveId`) dan `sample/contoh.json` (saveId 17).
+1. Pakai profil contoh (formatVersion 3, `saveIdPath: saveId`) dan `sample/contoh.json` (saveId 17).
 2. Ubah gold lalu Simpan: cek status menyebut `saveId 17 → 18`, lalu buka file dan pastikan `saveId` jadi 18.
 3. Tekan Simpan lagi tanpa mengubah apa pun: `saveId` harus tetap 18.
 4. Ubah `saveId` di file menjadi teks `"17"`, buka lagi, ubah gold, Simpan: harus muncul
    "saveId bukan bilangan bulat... Simpan dibatalkan", dan file tidak berubah.
-5. Untuk DFTD: kirim save asli dulu. Setelah profil dibuat, edit satu nilai, simpan, tutup game,
-   buka lagi, dan pastikan progres dari file lokal yang dipakai (bukan cloud).
+5. DFTD lewat apk (uji aman): buka game, salin `jsb.sqlite` ke folder Download, tutup game,
+   di apk pilih game "Dragon Fever TD" lalu file salinan itu. Ubah Diamond/Gold, Simpan.
+   Buka hasilnya dengan sqlite/peninjau: `saveId` harus naik dan nilai item berubah.
+6. DFTD langsung di tempat (butuh Shizuku/root): di apk buka jalur Root, masuk
+   `/data/data/<paket-game>/files/` (atau folder save yang ditemukan pemindai), ketuk
+   `jsb.sqlite`. File harus terbuka sebagai save biasa. Tutup game dulu, ubah Diamond,
+   Simpan, lalu buka game. Pemilik/izin file dikembalikan otomatis.
+   Kalau progres kembali ke nilai cloud, catat save ID cloud-nya (berarti +1 belum cukup).
 
 ## Tes di HP untuk pemindai
 1. Jalur akses > kartu Shizuku (atau Root) > "Cari save game".
@@ -74,7 +89,14 @@
 8. Ketik path `/data/data` saat jalur Shizuku: harus muncul peringatan "butuh jalur Root".
 
 ## Masalah terbuka
-- T3 baru diuji lewat tes JVM. Uji di HP dengan save DFTD belum bisa karena file save-nya belum ada.
+- T3 lolos tes JVM dan build. Uji di HP dengan save DFTD belum dilakukan.
+- Codec SQLite (`SqliteJson`) belum dites di HP. DFTD memakai journal_mode=DELETE, jadi cukup file utama.
+  Game lain yang memakai WAL butuh penanganan `-wal`/`-shm` tersendiri.
+- Menimpa `jsb.sqlite` di `/data/data` secara manual harus mengembalikan pemilik (UID game), izin,
+  dan label SELinux. Kalau tidak, game tidak bisa membaca save. Jalur tulis Shizuku/root di apk
+  sudah mengembalikan pemilik/izin/`restorecon`; itu lebih aman daripada salin manual.
+- Kalau save cloud DFTD punya ID lebih tinggi dari 123, save uji akan kalah. Catat ID cloud-nya;
+  opsi berikutnya `saveIdStep` (naik lebih dari 1) di profil.
 - saveId pernah terlihat 17 > 19 di tes T1. Sejak T3, kenaikan disengaja saat simpan (selalu +1).
   Angka 17 → 19 waktu T1 tetap belum dijelaskan; kemungkinan diketik manual atau diubah game.
 - Simpan lewat Shizuku/root berjalan di thread utama (file kecil). Pindahkan ke latar belakang kalau terasa lambat.

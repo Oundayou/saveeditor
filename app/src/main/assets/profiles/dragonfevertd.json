@@ -1,0 +1,24 @@
+{
+  "formatVersion": 3,
+  "profileVersion": 1,
+  "id": "dragonfevertd",
+  "name": "Dragon Fever TD",
+  "gameVersion": "3.14.0",
+  "tested": false,
+  "accountLinked": true,
+  "saveIdPath": "saveId",
+  "fileName": "jsb.sqlite",
+  "codec": "sqlite-json",
+  "sqlite": {
+    "table": "data",
+    "keyColumn": "key",
+    "valueColumn": "value",
+    "keyLike": "%userdata"
+  },
+  "fields": [
+    { "label": "Diamond", "path": "itemInfo.itemDatas.1.count", "type": "int", "min": 0, "max": 999999999 },
+    { "label": "Gold", "path": "itemInfo.itemDatas.2.count", "type": "int", "min": 0, "max": 999999999 },
+    { "label": "Experience", "path": "itemInfo.itemDatas.3.count", "type": "int", "min": 0, "max": 999999999 },
+    { "label": "Stamina", "path": "itemInfo.itemDatas.4.count", "type": "int", "min": 0, "max": 999999999 }
+  ]
+}

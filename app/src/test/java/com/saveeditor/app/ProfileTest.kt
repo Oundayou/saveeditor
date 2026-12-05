@@ -28,8 +28,39 @@ class ProfileTest {
         assertEquals(FieldType.INT, p.fields[0].type)
         assertEquals(1, p.groups[0].items.size)
         assertEquals("saveId", p.saveIdPath)
+        assertEquals(SaveCodec.JSON, p.codec)
         assertTrue(p.accountLinked)
         assertTrue(p.tested)
+    }
+
+    private fun sqliteProfile() = """
+        {"formatVersion":3,"id":"dftd","name":"DFTD","tested":false,
+         "accountLinked":true,"saveIdPath":"saveId","codec":"sqlite-json",
+         "sqlite":{"table":"data","keyColumn":"key","valueColumn":"value","keyLike":"%userdata"},
+         "fields":[{"label":"Diamond","path":"itemInfo.itemDatas.1.count","type":"int"}]}
+    """.trimIndent()
+
+    @Test
+    fun sqliteJsonProfileIsAccepted() {
+        val r = ProfileParser.parse(sqliteProfile(), "dftd.json")
+        assertTrue(r is ProfileResult.Ok)
+        val p = (r as ProfileResult.Ok).profile
+        assertEquals(SaveCodec.SQLITE_JSON, p.codec)
+        assertEquals("data", p.sqlite?.table)
+        assertEquals("%userdata", p.sqlite?.keyLike)
+    }
+
+    @Test
+    fun sqliteIdentifierCannotInjectSql() {
+        reason(sqliteProfile().replace("\"table\":\"data\"", "\"table\":\"data;drop\""))
+    }
+
+    @Test
+    fun sqliteCodecWithoutSpecIsRejected() {
+        reason(sqliteProfile().replace(
+            "\"sqlite\":{\"table\":\"data\",\"keyColumn\":\"key\",\"valueColumn\":\"value\",\"keyLike\":\"%userdata\"},",
+            ""
+        ))
     }
 
     @Test
@@ -48,7 +79,7 @@ class ProfileTest {
 
     @Test
     fun newerFormatVersionIsRejectedWithUpdateHint() {
-        val text = valid().replace("\"formatVersion\":2", "\"formatVersion\":3")
+        val text = valid().replace("\"formatVersion\":2", "\"formatVersion\":4")
         assertTrue(reason(text).contains("Perbarui apk"))
     }
 

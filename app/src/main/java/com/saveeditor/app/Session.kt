@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import org.json.JSONException
+import java.io.IOException
 
 // Menyimpan file save yang sedang terbuka. Dipakai bersama oleh mode mudah dan mode lengkap,
 // jadi alur backup-sebelum-simpan hanya ada di satu tempat.
@@ -22,6 +23,12 @@ class SaveSession(private val context: Context) {
     // Isi file saat terakhir dibuka/disimpan. Dipakai untuk tahu apakah ada
     // perubahan sungguhan, supaya save ID hanya naik kalau isinya berubah.
     private var savedSnapshot: String? = null
+    private var codec: SaveCodec = SaveCodec.JSON
+    private var sqliteSpec: SqliteSpec? = null
+
+    // Spesifikasi SQLite dari semua profil yang dimuat. Dipakai saat file dibuka
+    // lewat penjelajah root/Shizuku, di mana profil tidak dipilih lebih dulu.
+    var sqliteSpecs: List<SqliteSpec> = emptyList()
 
     // Dipanggil setelah isi root diubah langsung, supaya layar digambar ulang.
     fun bump() {
@@ -32,26 +39,88 @@ class SaveSession(private val context: Context) {
         target = null
         root = null
         savedSnapshot = null
+        codec = SaveCodec.JSON
+        sqliteSpec = null
         version++
     }
 
-    fun open(u: Uri): Boolean = open(UriTarget(context, u))
+    fun open(
+        u: Uri,
+        codec: SaveCodec = SaveCodec.JSON,
+        sqlite: SqliteSpec? = null
+    ): Boolean = open(UriTarget(context, u), codec, sqlite)
 
-    fun open(t: SaveTarget): Boolean {
+    fun open(
+        t: SaveTarget,
+        codec: SaveCodec = SaveCodec.JSON,
+        sqlite: SqliteSpec? = null
+    ): Boolean {
+        var wasSqlite = codec == SaveCodec.SQLITE_JSON
         return try {
-            val text = String(t.read(), Charsets.UTF_8).trim()
-            root = parseRoot(text)
+            val bytes = t.read()
+            wasSqlite = wasSqlite || isSqliteDb(bytes)
+            var usedCodec = codec
+            var usedSpec = sqlite
+            val parsed: Any = when {
+                codec == SaveCodec.SQLITE_JSON -> {
+                    val spec = sqlite ?: throw IOException("Profil SQLite tidak lengkap.")
+                    parseRoot(SqliteJson.decode(bytes, spec, context.cacheDir))
+                }
+                // Jalur root/Shizuku membuka file tanpa profil. Kenali database
+                // SQLite dari header, lalu coba spesifikasi profil yang ada.
+                wasSqlite -> {
+                    val hit = autoDecode(bytes)
+                        ?: throw IOException(
+                            "Database SQLite ini tidak cocok dengan profil game mana pun."
+                        )
+                    usedCodec = SaveCodec.SQLITE_JSON
+                    usedSpec = hit.first
+                    hit.second
+                }
+                else -> parseRoot(String(bytes, Charsets.UTF_8).trim())
+            }
+            root = parsed
             target = t
+            this.codec = usedCodec
+            this.sqliteSpec = usedSpec
             savedSnapshot = dump(root)
             version++
             true
         } catch (e: JSONException) {
-            status = "Ini bukan file JSON. File ini mungkin terenkripsi atau memakai format lain."
+            status = if (wasSqlite) {
+                "Isi database bukan JSON yang bisa dibaca."
+            } else {
+                "Ini bukan file JSON. File ini mungkin terenkripsi atau memakai format lain."
+            }
             false
         } catch (e: Exception) {
             status = "Gagal membuka: " + (e.message ?: e.javaClass.simpleName)
             false
         }
+    }
+
+    // Coba setiap spesifikasi profil sampai ada yang bisa dibaca sebagai JSON.
+    private fun autoDecode(bytes: ByteArray): Pair<SqliteSpec, Any>? {
+        for (spec in sqliteSpecs) {
+            try {
+                val text = SqliteJson.decode(bytes, spec, context.cacheDir)
+                return spec to parseRoot(text)
+            } catch (_: Exception) {
+            }
+        }
+        return null
+    }
+
+    private fun isSqliteDb(bytes: ByteArray): Boolean {
+        if (bytes.size < SQLITE_MAGIC.size) return false
+        for (i in SQLITE_MAGIC.indices) {
+            if (bytes[i] != SQLITE_MAGIC[i]) return false
+        }
+        return true
+    }
+
+    private companion object {
+        val SQLITE_MAGIC = "SQLite format 3\u0000".toByteArray(Charsets.ISO_8859_1)
     }
 
     // saveIdPath dari profil. Mode lengkap memakai autoDetectSaveId=true untuk
@@ -101,7 +170,13 @@ class SaveSession(private val context: Context) {
 
         val after = dump(root)
         return try {
-            t.write(after.toByteArray(Charsets.UTF_8))
+            val bytes = if (codec == SaveCodec.SQLITE_JSON) {
+                val spec = sqliteSpec ?: throw IOException("Profil SQLite tidak lengkap.")
+                SqliteJson.encode(t.read(), after, spec, context.cacheDir)
+            } else {
+                after.toByteArray(Charsets.UTF_8)
+            }
+            t.write(bytes)
             savedSnapshot = after
             if (bump is CloudSync.Bump.Ok) version++
             status = "Tersimpan. Cadangan dibuat." + note
@@ -123,7 +198,7 @@ class SaveSession(private val context: Context) {
         return try {
             Backups.backupBeforeSave(context, t)
             t.write(item.file.readBytes())
-            if (open(t)) {
+            if (open(t, codec, sqliteSpec)) {
                 status = "Dikembalikan dari: " + item.label
                 true
             } else {

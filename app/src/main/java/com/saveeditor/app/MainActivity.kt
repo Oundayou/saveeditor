@@ -68,6 +68,12 @@ fun AppRoot() {
     val session = remember { SaveSession(context) }
     val catalog = remember { ProfileCatalog.load(context) }
 
+    // Supaya file SQLite yang dibuka lewat penjelajah root/Shizuku bisa dikenali
+    // tanpa memilih profil lebih dulu.
+    LaunchedEffect(catalog) {
+        session.sqliteSpecs = catalog.profiles.mapNotNull { it.sqlite }
+    }
+
     var screen by remember { mutableStateOf(Screen.HOME) }
     var backupsReturn by remember { mutableStateOf(Screen.HOME) }
     var activeProfile by remember { mutableStateOf<GameProfile?>(null) }
@@ -110,7 +116,7 @@ fun AppRoot() {
                 )
             } catch (_: Exception) {
             }
-            if (session.open(data)) {
+            if (session.open(data, profile?.codec ?: SaveCodec.JSON, profile?.sqlite)) {
                 if (profile == null) {
                     session.status = "File terbuka. Ketuk sebuah nilai untuk mengubahnya."
                     screen = Screen.FULL
