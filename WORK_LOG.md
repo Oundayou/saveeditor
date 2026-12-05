@@ -42,7 +42,9 @@
     Profil `dragonfevertd.json` ditambahkan (belum ditandai tested).
 
 ## Berikutnya
-- Build hijau untuk T3 (termasuk step Unit tests), lalu tes di HP.
+- Build `338877e` hijau (Build + Unit tests): https://github.com/Oundayou/saveeditor/actions/runs/47514297108
+- APK T3+SQLite: `Download/Apk Save Editor/saveeditor-T3-sqlite-debug.apk`
+  (8.076.134 byte, sha256 `40024750e6290b8089791a22c871cc291fdd74875c395d5fe0026427a1400b1d`).
 - Salinan uji DFTD sudah dibuat: `Download/Apk Save Editor/DFTD_edit/jsb.sqlite`
   (saveId 122 → 123, Diamond 530 → 1530, Gold 2215 → 12215). File asli tidak disentuh.
 - Tes DFTD: tutup game, cadangkan `jsb.sqlite` asli, pasang salinan uji, buka game.
