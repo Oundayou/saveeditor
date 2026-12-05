@@ -8,7 +8,8 @@ import java.io.IOException
 
 // Nomor versi format profil. Dikunci di T2 karena profil akan dibagikan di T8.
 // Perubahan format harus menaikkan angka ini dan tetap bisa membaca versi lama.
-const val PROFILE_FORMAT_VERSION = 1
+// v2 (T3): menambah `saveIdPath` untuk aturan sinkron cloud. Profil v1 tetap dibaca.
+const val PROFILE_FORMAT_VERSION = 2
 
 enum class FieldType {
     INT, LONG, DOUBLE, STRING, BOOL;
@@ -45,6 +46,8 @@ data class GameProfile(
     val gameVersion: String,
     val tested: Boolean,
     val accountLinked: Boolean,
+    // Path field nomor urut save. Null berarti aturan cloud tidak dipakai.
+    val saveIdPath: String?,
     val fileName: String,
     val fields: List<FieldSpec>,
     val groups: List<UnlockGroup>
@@ -151,6 +154,12 @@ object ProfileParser {
             throw ProfileException("Profil tidak punya field atau group.")
         }
 
+        // v1 tidak punya kunci ini; string kosong dianggap "tidak dipakai".
+        val saveIdPath = o.optString("saveIdPath", "").trim().ifEmpty { null }
+        if (saveIdPath != null) {
+            checkPath(saveIdPath, "saveIdPath")
+        }
+
         return GameProfile(
             formatVersion = formatVersion,
             profileVersion = o.optInt("profileVersion", 1),
@@ -159,6 +168,7 @@ object ProfileParser {
             gameVersion = o.optString("gameVersion", ""),
             tested = o.optBoolean("tested", false),
             accountLinked = o.optBoolean("accountLinked", false),
+            saveIdPath = saveIdPath,
             fileName = o.optString("fileName", ""),
             fields = fields,
             groups = groups

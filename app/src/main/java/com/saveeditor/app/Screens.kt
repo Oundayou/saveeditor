@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -133,6 +134,7 @@ fun GamesScreen(
                         Text(profile.name, style = MaterialTheme.typography.titleMedium)
                         val tags = mutableListOf("Didukung")
                         if (profile.accountLinked) tags.add("Butuh login")
+                        if (profile.saveIdPath != null) tags.add("Save ID otomatis")
                         tags.add(if (profile.tested) "Sudah dites" else "Belum dites")
                         if (profile.gameVersion.isNotEmpty()) tags.add("v" + profile.gameVersion)
                         Text(tags.joinToString(" · "), style = MaterialTheme.typography.bodySmall)
@@ -178,6 +180,20 @@ fun EasyScreen(
         m
     }
     var errors by remember(session.version) { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var accountConfirm by remember(session.version) { mutableStateOf(false) }
+    var pendingChanges by remember(session.version) { mutableStateOf<List<Change>?>(null) }
+
+    // Dipakai tombol simpan dan dialog peringatan akun. Perubahan baru
+    // diterapkan setelah user menyetujui peringatan (kalau ada).
+    fun commit(changes: List<Change>) {
+        val currentRoot = session.root
+        if (!applyChanges(currentRoot, changes)) {
+            session.status = "Gagal menerapkan perubahan. File tidak ditulis."
+            return
+        }
+        session.bump()
+        session.save(profile.saveIdPath)
+    }
 
     val total = countTotal(profile)
     val present = countPresent(profile, root)
@@ -207,7 +223,13 @@ fun EasyScreen(
                 item {
                     WarningCard(
                         "Game ini terhubung akun. Hasil edit bisa ditimpa data cloud " +
-                            "atau memicu peringatan akun. Cadangan dibuat sebelum menyimpan."
+                            "atau memicu peringatan akun. " +
+                            (if (profile.saveIdPath != null) {
+                                "saveId dinaikkan otomatis supaya save lokal menang. "
+                            } else {
+                                ""
+                            }) +
+                            "Cadangan dibuat sebelum menyimpan."
                     )
                 }
             }
@@ -290,19 +312,53 @@ fun EasyScreen(
                         }
                         is BuildResult.Ok -> {
                             errors = emptyMap()
-                            if (r.changes.isEmpty()) {
-                                session.status = "Tidak ada perubahan untuk disimpan."
-                            } else if (applyChanges(currentRoot, r.changes)) {
-                                session.bump()
-                                session.save()
-                            } else {
-                                session.status = "Gagal menerapkan perubahan. File tidak ditulis."
+                            when {
+                                r.changes.isEmpty() -> {
+                                    session.status = "Tidak ada perubahan untuk disimpan."
+                                }
+                                profile.accountLinked -> {
+                                    pendingChanges = r.changes
+                                    accountConfirm = true
+                                }
+                                else -> commit(r.changes)
                             }
                         }
                     }
                 }
             ) { Text("Simpan perubahan") }
         }
+    }
+
+    if (accountConfirm) {
+        val changes = pendingChanges
+        AlertDialog(
+            onDismissRequest = {
+                accountConfirm = false
+                pendingChanges = null
+            },
+            title = { Text("Peringatan akun") },
+            text = {
+                Text(
+                    "Save game ini terhubung akun atau cloud. Setelah disimpan, " +
+                        "game bisa menimpa hasil edit dengan data cloud, atau akun " +
+                        "mendapat peringatan. Cadangan asli tetap dibuat dan bisa " +
+                        "dikembalikan dari tombol Cadangan."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    accountConfirm = false
+                    pendingChanges = null
+                    if (changes != null) commit(changes)
+                }) { Text("Tetap simpan") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    accountConfirm = false
+                    pendingChanges = null
+                }) { Text("Batal") }
+            }
+        )
     }
 }
 

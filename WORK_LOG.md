@@ -24,10 +24,21 @@
   menampilkan file yang namanya mirip save. `SaveScanner.kt` (+ `SaveScannerTest`), `InstalledApps.kt`, `ScanScreen.kt`.
   Perlu izin QUERY_ALL_PACKAGES di manifest. Belum ada: daftar game otomatis dari profil (butuh field paket di profil), tes di HP.
 
+- **T3 (dibangun)** Aturan sinkron cloud + peringatan akun.
+  - `CloudSync.kt`: save ID naik +1 hanya kalau isi save berubah. Tidak pernah membuat field baru,
+    tipe `int`/`long` dipertahankan, dan angka di batas maksimum tidak dibalik.
+  - Profil **v2**: kunci `saveIdPath` (opsional). Profil v1 tetap dibaca. `docs/PROFIL.md` diperbarui.
+  - Mode mudah memakai `saveIdPath` profil; mode lengkap memakai `saveId` tingkat atas kalau ada.
+  - Simpan dibatalkan kalau `saveIdPath` dideklarasikan tetapi nilainya bukan bilangan bulat atau overflow.
+  - Game `accountLinked` kini meminta konfirmasi "Tetap simpan" sebelum menulis. Cadangan tetap dibuat lebih dulu.
+  - Tes JVM baru: `CloudSyncTest` (naik, tipe, path bersarang, field hilang, tipe salah, overflow, revert)
+    dan tes parser profil v1/v2.
+
 ## Berikutnya
-- Build hijau (T2 + T5, termasuk step Unit tests). Kalau merah: kirim screenshot bagian bawah step build.
-- Tes T2 dan T5 di HP (daftar di bawah).
-- Sesudah itu T3 (sinkron cloud) atau T6 (scan game + vphonegaga).
+- Build hijau untuk T3 (termasuk step Unit tests), lalu tes di HP.
+- T3 belum bisa diuji penuh tanpa save Dragon Fever TD: lokasi file, format, dan nama field save ID
+  belum diketahui. Kirim file save asli (atau path-nya) supaya profil DFTD bisa dibuat.
+- Sesudah T3 dites: T6 (scan game + vphonegaga) atau T4 (codec decrypt).
 
 ## Tes di HP untuk T2
 1. Ganti file uji dengan `sample/contoh.json` yang baru (ada `heroes`).
@@ -36,6 +47,15 @@
 4. Ubah gold, buka hero 3, Simpan perubahan: cek di Cadangan ada entri baru, file hasil terbaca lagi.
 5. Pilih file lama (tanpa heroes): form gold/gems tampil, hero "Tidak ada di file".
 6. Pilih file JSON sembarang di game "Game Contoh": ditolak ("tidak cocok dengan profil").
+
+## Tes di HP untuk T3
+1. Pakai profil contoh (formatVersion 2, `saveIdPath: saveId`) dan `sample/contoh.json` (saveId 17).
+2. Ubah gold lalu Simpan: cek status menyebut `saveId 17 → 18`, lalu buka file dan pastikan `saveId` jadi 18.
+3. Tekan Simpan lagi tanpa mengubah apa pun: `saveId` harus tetap 18.
+4. Ubah `saveId` di file menjadi teks `"17"`, buka lagi, ubah gold, Simpan: harus muncul
+   "saveId bukan bilangan bulat... Simpan dibatalkan", dan file tidak berubah.
+5. Untuk DFTD: kirim save asli dulu. Setelah profil dibuat, edit satu nilai, simpan, tutup game,
+   buka lagi, dan pastikan progres dari file lokal yang dipakai (bukan cloud).
 
 ## Tes di HP untuk pemindai
 1. Jalur akses > kartu Shizuku (atau Root) > "Cari save game".
@@ -54,9 +74,9 @@
 8. Ketik path `/data/data` saat jalur Shizuku: harus muncul peringatan "butuh jalur Root".
 
 ## Masalah terbuka
-- T5 belum di-compile. Titik paling berisiko: API Shizuku (`bindUserService`, listener), AIDL dengan nomor transaksi eksplisit, dan `su` di vphonegaga.
+- T3 baru diuji lewat tes JVM. Uji di HP dengan save DFTD belum bisa karena file save-nya belum ada.
+- saveId pernah terlihat 17 > 19 di tes T1. Sejak T3, kenaikan disengaja saat simpan (selalu +1).
+  Angka 17 → 19 waktu T1 tetap belum dijelaskan; kemungkinan diketik manual atau diubah game.
 - Simpan lewat Shizuku/root berjalan di thread utama (file kecil). Pindahkan ke latar belakang kalau terasa lambat.
 - Format save Stardew Valley adalah XML tanpa ekstensi, bukan JSON. Peninjau bisa melihatnya, tapi editornya baru JSON (butuh profil + codec XML di tahap berikutnya).
-- saveId pernah terlihat 17 > 19 di tes T1. Tidak ada kode yang mengubah saveId (dibuktikan tes
-  `editingGoldDoesNotChangeSaveId`). Kemungkinan terbesar nilainya diketik manual. Perlu konfirmasi.
-- Jalur root di vphonegaga belum terbukti (T5/T6).
+- Jalur root di vphonegaga sudah terbaca untuk /data/data; menulis lewat jalur itu belum dites.

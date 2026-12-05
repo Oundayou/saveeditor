@@ -305,6 +305,11 @@ fun FullScreen(
         }
         Spacer(modifier = Modifier.height(8.dp))
         Text(session.status)
+        Text(
+            "Tutup game sebelum menyimpan. Kalau file punya saveId, nilainya " +
+                "naik otomatis saat isi berubah.",
+            style = MaterialTheme.typography.bodySmall
+        )
         Spacer(modifier = Modifier.height(12.dp))
         Row {
             Button(

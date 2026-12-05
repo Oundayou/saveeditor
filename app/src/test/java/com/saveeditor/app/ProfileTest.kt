@@ -6,7 +6,8 @@ import org.junit.Test
 
 class ProfileTest {
     private fun valid(id: String = "g1", name: String = "Game Satu") = """
-        {"formatVersion":1,"id":"$id","name":"$name","tested":true,
+        {"formatVersion":2,"id":"$id","name":"$name","tested":true,
+         "accountLinked":true,"saveIdPath":"saveId",
          "fields":[{"label":"Gold","path":"player.gold","type":"int","min":0,"max":100}],
          "groups":[{"label":"Hero","items":[{"label":"H1","path":"heroes.0.unlocked"}]}]}
     """.trimIndent()
@@ -26,18 +27,34 @@ class ProfileTest {
         assertEquals(1, p.fields.size)
         assertEquals(FieldType.INT, p.fields[0].type)
         assertEquals(1, p.groups[0].items.size)
+        assertEquals("saveId", p.saveIdPath)
+        assertTrue(p.accountLinked)
         assertTrue(p.tested)
     }
 
     @Test
+    fun oldVersionOneProfileIsStillAccepted() {
+        val text = valid()
+            .replace("\"formatVersion\":2", "\"formatVersion\":1")
+            .replace("\"saveIdPath\":\"saveId\",", "")
+        val p = (ProfileParser.parse(text, "lama.json") as ProfileResult.Ok).profile
+        assertEquals(null, p.saveIdPath)
+    }
+
+    @Test
+    fun badSaveIdPathIsRejected() {
+        reason(valid().replace("\"saveIdPath\":\"saveId\"", "\"saveIdPath\":\"player..saveId\""))
+    }
+
+    @Test
     fun newerFormatVersionIsRejectedWithUpdateHint() {
-        val text = valid().replace("\"formatVersion\":1", "\"formatVersion\":2")
+        val text = valid().replace("\"formatVersion\":2", "\"formatVersion\":3")
         assertTrue(reason(text).contains("Perbarui apk"))
     }
 
     @Test
     fun missingFormatVersionIsRejected() {
-        reason(valid().replace("\"formatVersion\":1,", ""))
+        reason(valid().replace("\"formatVersion\":2,", ""))
     }
 
     @Test

@@ -19,6 +19,10 @@ class SaveSession(private val context: Context) {
         private set
     var status by mutableStateOf("Pilih file JSON untuk mulai.")
 
+    // Isi file saat terakhir dibuka/disimpan. Dipakai untuk tahu apakah ada
+    // perubahan sungguhan, supaya save ID hanya naik kalau isinya berubah.
+    private var savedSnapshot: String? = null
+
     // Dipanggil setelah isi root diubah langsung, supaya layar digambar ulang.
     fun bump() {
         version++
@@ -27,6 +31,7 @@ class SaveSession(private val context: Context) {
     fun clear() {
         target = null
         root = null
+        savedSnapshot = null
         version++
     }
 
@@ -37,6 +42,7 @@ class SaveSession(private val context: Context) {
             val text = String(t.read(), Charsets.UTF_8).trim()
             root = parseRoot(text)
             target = t
+            savedSnapshot = dump(root)
             version++
             true
         } catch (e: JSONException) {
@@ -48,8 +54,15 @@ class SaveSession(private val context: Context) {
         }
     }
 
-    fun save(): Boolean {
+    // saveIdPath dari profil. Null berarti mode lengkap: pakai "saveId" tingkat
+    // atas kalau ada. Nomor hanya naik kalau isi save benar-benar berubah.
+    fun save(saveIdPath: String? = null): Boolean {
         val t = target ?: return false
+        val before = dump(root)
+        val changed = before != savedSnapshot
+        val declared = saveIdPath != null
+        val idPath = saveIdPath ?: CloudSync.DEFAULT_SAVE_ID_PATH
+
         val backedUp = try {
             Backups.backupBeforeSave(context, t)
             true
@@ -60,11 +73,39 @@ class SaveSession(private val context: Context) {
             status = "Cadangan gagal, simpan dibatalkan."
             return false
         }
+
+        var bump: CloudSync.Bump? = null
+        var note = ""
+        if (changed) {
+            when (val r = CloudSync.bump(root, idPath)) {
+                is CloudSync.Bump.Ok -> {
+                    bump = r
+                    note = " " + CloudSync.message(r)
+                }
+                is CloudSync.Bump.Missing -> {
+                    bump = r
+                    // Di mode lengkap field ini opsional; jangan berisik.
+                    if (declared) note = " " + CloudSync.message(r)
+                }
+                is CloudSync.Bump.WrongType, is CloudSync.Bump.Overflow -> {
+                    bump = r
+                    if (declared) {
+                        status = CloudSync.message(r) + " Simpan dibatalkan."
+                        return false
+                    }
+                }
+            }
+        }
+
+        val after = dump(root)
         return try {
-            t.write(dump(root).toByteArray(Charsets.UTF_8))
-            status = "Tersimpan. Cadangan dibuat."
+            t.write(after.toByteArray(Charsets.UTF_8))
+            savedSnapshot = after
+            if (bump is CloudSync.Bump.Ok) version++
+            status = "Tersimpan. Cadangan dibuat." + note
             true
         } catch (e: Exception) {
+            bump?.let { CloudSync.revert(root, it) }
             status = "Gagal menyimpan: " + (e.message ?: e.javaClass.simpleName)
             false
         }
